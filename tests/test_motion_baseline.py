@@ -441,6 +441,47 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(wire.COMMAND.unpack(self.c.bridge.notify.call_args.args[1])[4], wire.POLICY)
         self.assertEqual(self.c.status()['active_model'], 'xgoduck_walk.onnx')
 
+    def test_stand_starts_with_a_bounded_servo_dropout(self):
+        index = controller.MOTOR_IDS.index(12)  # left hip_pitch, chronic failure
+        mask = wire.ALL_MASK ^ (1 << index)
+        self.make_motion(enabled=False, synchronized_clock=True, mask=mask)
+        self.feedback(enabled=False, mask=mask)
+        status = self.c.status()
+        self.assertIn(12, status['missing_joint_ids'])
+        self.assertNotIn(12, status['servo_ids'])
+
+        result = self.access.start_action(kind='stand', session=101)
+        self.assertEqual(result['status'], 'accepted')
+        self.assertTrue(self.c.degraded_stand_hold)
+        self.assertGreaterEqual(result.get('duration_s', 0), 8.0)
+
+        self.c.step()
+        command = wire.COMMAND.unpack(self.c.bridge.notify.call_args.args[1])
+        self.assertEqual(command[4], wire.ARM)
+        self.assertTrue(self.c.degraded_stand_hold)
+
+    def test_stand_rejects_a_leg_bus_loss(self):
+        mask = wire.ALL_MASK
+        for sid in (10, 11, 12, 13, 14):  # whole left leg offline
+            mask ^= 1 << controller.MOTOR_IDS.index(sid)
+        self.make_motion(enabled=False, synchronized_clock=True, mask=mask)
+        self.feedback(enabled=False, mask=mask)
+        self.assertFalse(self.access._degraded_stand_ok(self.c.status()))
+        with self.assertRaises(ValueError):
+            self.access.start_action(kind='stand', session=101)
+        self.assertFalse(self.c.degraded_stand_hold)
+
+    def test_stand_accepts_the_observed_four_servo_group(self):
+        mask = wire.ALL_MASK
+        for sid in (20, 21, 30, 32):  # right hip yaw/roll + neck/head yaw
+            mask ^= 1 << controller.MOTOR_IDS.index(sid)
+        self.make_motion(enabled=False, synchronized_clock=True, mask=mask)
+        self.feedback(enabled=False, mask=mask)
+        self.assertTrue(self.access._degraded_stand_ok(self.c.status()))
+        self.assertEqual(
+            self.access.start_action(kind='stand', session=101)['status'], 'accepted')
+        self.assertTrue(self.c.degraded_stand_hold)
+
     def test_stand_tolerates_fifteen_missed_feedback_frames_for_one_servo(self):
         self.make_motion(enabled=False, synchronized_clock=True)
         index = controller.MOTOR_IDS.index(22)

@@ -9,6 +9,8 @@ from policy import Policy
 from recovery import Recovery
 from proc import SignalFilter
 from heading import HeadingHold
+from head_tracking import HeadTracking
+from motion_feedback import HEAD_IDS, feedback_mask
 from standing_imu import (CALIBRATION_PATH, SAMPLE_SECONDS, ImuCorrection,
                           check_standing, estimate as estimate_imu, load as load_imu,
                           save as save_imu, disable as disable_imu)
@@ -35,6 +37,9 @@ LOW_BATTERY_CONFIRM_S = 5.
 BATTERY_REARM_CONFIRM_S = 2.
 BATTERY_WARNING_TIMEOUT_S = 12.0
 LEG_FEEDBACK_MASK = 0x3ff  # The first ten bits of the hardware servo order.
+# 14 policy joints (legs + head); the mouth (bit 14) is not inferred.
+POLICY_FEEDBACK_MASK = 0x3fff
+HEAD_FEEDBACK_MASK = feedback_mask(HEAD_IDS)
 SERVO_FEEDBACK_GRACE_FRAMES = 15
 SERVO_FEEDBACK_GRACE_US = 150_000
 FEEDBACK_HOLD_S = .15
@@ -110,6 +115,11 @@ class Controller:
         self.recovery = Recovery(period_s=CONTROL_PERIOD)
         self.heading = HeadingHold()
         self.policy_needs_reset = True
+        # While a stand was accepted with servo(s) offline, keep the
+        # dropout-trained getup policy active after the recovery phase flips to
+        # 'walk' instead of handing over to the un-retrained walk policy.
+        self.degraded_stand_hold = False
+        self._degraded_full_frames = 0
         self.pick_active = False
         self.pick_phi = 0.0
         self.roulade_until = 0.0
@@ -164,6 +174,8 @@ class Controller:
         self.twist, self.head, self.mouth = [0.0]*3, [0.0]*4, 0.0
         self.web_time = 0.0
         self.input_source = 'web'
+        self.face_tracker = None
+        self.head_tracking = None
         self.arm_pending = False
         self.seq = self.received = self.inferred = self.sent = self.bad_frames = self.gaps = 0
         self.last_error = ''
@@ -557,6 +569,9 @@ class Controller:
             previous = self.mode
             self.generation += 1; self.mode = mode
             self.fault_hold = False
+            if mode in ('off', 'shadow'):
+                self.degraded_stand_hold = False
+                self._degraded_full_frames = 0
             self.heading.reset()
             self.recovery.reset(); self.policy_needs_reset = True
             self._cancel_actions_locked()
@@ -920,6 +935,9 @@ class Controller:
             return seq
         t = values(twist, [.4,.3,1.0]) if twist is not None else None
         h = values(head, [1.0]*4) if head is not None else None
+        tracker = getattr(self, 'face_tracker', None)
+        if h is not None and tracker is not None and tracker.enabled:
+            raise ValueError('face tracking owns the head; disable face tracking first')
         m = None
         if mouth is not None:
             m = float(mouth)
@@ -957,6 +975,70 @@ class Controller:
             if m is not None and not self.pick_active and not self.kick_until: self.mouth = m
             self.web_time = time.monotonic()
         return {'ok': True}
+
+    def attach_face_tracker(self, tracker, config):
+        with self.lock:
+            self.face_tracker = tracker
+            self.head_tracking = HeadTracking(config, CONTROL_PERIOD)
+
+    def _face_tracking_suspend_reason(self, fb, recent_mask, now, mode, phase,
+                                      rolling, picking, sitting, kicking, policy_missing):
+        tracker = getattr(self, 'face_tracker', None)
+        if tracker is None or not tracker.enabled:
+            return 'disabled'
+        status = tracker.status()
+        if not status.get('worker_alive'):
+            return 'worker'
+        if status.get('last_error'):
+            return 'worker'
+        if mode != 'policy':
+            return 'mode'
+        if getattr(self, 'roller_mode', False):
+            return 'roller'
+        if getattr(self, 'degraded_stand_hold', False) or policy_missing:
+            return 'degraded'
+        if phase != 'walk':
+            return 'recovery'
+        if getattr(self, 'arm_pending', False):
+            return 'arming'
+        if sitting or getattr(self, 'sitstand_phase', 'idle') != 'idle':
+            return 'sitstand'
+        if picking or getattr(self, 'pick_active', False):
+            return 'pick'
+        if rolling:
+            return 'roulade'
+        if kicking or getattr(self, 'kick_until', None):
+            return 'kick'
+        if getattr(self, 'action_preparation', None):
+            return 'preparation'
+        if getattr(self, 'fault_hold', False) or getattr(self, 'bridge_recovery', None):
+            return 'fault'
+        stall = getattr(self, 'stall', None)
+        if stall is not None and getattr(stall, 'phase', '') in ('retreat', 'disarmed'):
+            return 'stall'
+        if getattr(self, 'battery_phase', 'normal') != 'normal':
+            return 'battery'
+        if any(getattr(self, 'twist', [0.0, 0.0, 0.0])):
+            return 'walking'
+        if fb is None or not getattr(fb, 'imu_ok', False):
+            return 'feedback'
+        if now - getattr(self, 'rx_time', now) > .15:
+            return 'feedback'
+        if (recent_mask & HEAD_FEEDBACK_MASK) != HEAD_FEEDBACK_MASK:
+            return 'head_feedback'
+        return None
+
+    def _apply_face_tracking(self, target, fb, now, enabled, suspended_reason):
+        head_tracking = getattr(self, 'head_tracking', None)
+        if head_tracking is None:
+            return
+        tracker = getattr(self, 'face_tracker', None)
+        error = tracker.bearing(now) if enabled and tracker is not None else None
+        tracked = head_tracking.compute(
+            target[10:14], list(fb.angles[10:14]), error, now,
+            enabled=enabled, suspended_reason=suspended_reason)
+        if tracked is not None:
+            target[10:14] = tracked
 
     def cal_heartbeat(self):
         with self.lock:
@@ -1354,7 +1436,8 @@ class Controller:
                          and filt['imu_fusion_ready']
                          and age + elapsed_us(fb.sample_us, fb.imu_us)/1e6 <= IMU_STALE_S)
             now = time.monotonic()
-            if self.sitstand_phase == 'stand' and now >= self.sitstand_until:
+            if (self.sitstand_phase == 'stand' and now >= self.sitstand_until
+                    and not self.degraded_stand_hold):
                 self._stop_sitstand_locked()
             if self.kick_until and now >= self.kick_until:
                 self._stop_kick_locked()
@@ -1370,6 +1453,27 @@ class Controller:
                         self._battery_step_locked(now)
                         return
             phase = self.recovery.phase
+            policy_mask = POLICY_FEEDBACK_MASK
+            recent_mask = self._recent_policy_mask(fb)
+            policy_missing = fb is not None and (recent_mask & policy_mask) != policy_mask
+            if phase == 'walk' and self.mode == 'policy' and policy_missing:
+                # Also covers automatic fall recovery: keep the dropout-trained
+                # getup policy upright instead of the un-retrained walk policy.
+                self.degraded_stand_hold = True
+                self._degraded_full_frames = 0
+            if self.degraded_stand_hold:
+                if fb is not None and (recent_mask & policy_mask) == policy_mask:
+                    self._degraded_full_frames += 1
+                    if self._degraded_full_frames >= 25:
+                        self.degraded_stand_hold = False
+                        self._degraded_full_frames = 0
+                else:
+                    self._degraded_full_frames = 0
+                    if phase == 'walk' and self.sitstand_phase != 'stand':
+                        # Keep the dropout-trained getup policy upright; the
+                        # walk policy was not trained with offline servos. A
+                        # sitstand hold keeps its own retrained policy.
+                        phase = 'getup'
             if phase == 'walk':
                 self._advance_preparation_locked(now, valid)
             elif self.action_preparation:
@@ -1404,6 +1508,12 @@ class Controller:
                 selected = self.policy if phase == 'walk' else self.getup_policy
                 if selected is self.roller_policy:
                     head = [0.0]*4
+            face_enabled = bool(getattr(self, 'face_tracker', None) and self.face_tracker.enabled)
+            face_suspend = self._face_tracking_suspend_reason(
+                fb, recent_mask, now, mode, phase, rolling, picking, sitting, kicking, policy_missing)
+            face_active = face_enabled and face_suspend is None
+            if face_active:
+                head = [0.0] * 4
             twist[2] = self.heading.command(valid and self._heading_motion_locked(now), twist)
             reset_policy = self.policy_needs_reset
             inferring = mode in ('shadow','policy') and valid
@@ -1429,7 +1539,8 @@ class Controller:
                 acquired = time.monotonic()
                 if reset_policy:
                     selected.reset_action_filter()
-                action = selected.infer(filt['grav'], filt['gyro_rad'], filt['angles_deg'], filt['vels_deg'], twist, head)
+                action = selected.infer(filt['grav'], filt['gyro_rad'], filt['angles_deg'], filt['vels_deg'], twist, head,
+                                        freeze_head=face_active)
                 target = selected.action_to_deg(action)
             finish = time.monotonic()
             with self.lock:
@@ -1456,6 +1567,7 @@ class Controller:
                 target = list(target)
                 target[MOUTH_INDEX] = mouth
             if fb is None: return
+            self._apply_face_tracking(target, fb, time.monotonic(), face_enabled, face_suspend)
             self.last_action = list(target)
             self._send_motion_locked(fb, command_mode, target)
             if inferring and command_mode in (DISARM, POLICY):
@@ -1542,6 +1654,19 @@ class Controller:
                 self.bridge.notify('duck_servo', encode_servo(SERVO_EXIT, 10))
             self.seq += 1
             self.bridge.notify('duck_command', encode_command(self.seq, 0, DISARM, self.policy.default_deg))
+
+    def _recent_policy_mask(self, fb):
+        """Debounced servo-reply mask (same grace window as status())."""
+        if fb is None:
+            return 0
+        mask = fb.mask
+        now = time.monotonic()
+        for seq, sample_us, received_at, m in self._servo_feedback_history:
+            if (elapsed_us(fb.seq, seq) <= SERVO_FEEDBACK_GRACE_FRAMES
+                    and elapsed_us(fb.sample_us, sample_us) <= SERVO_FEEDBACK_GRACE_US
+                    and now <= received_at + SERVO_FEEDBACK_GRACE_US / 1e6):
+                mask |= m
+        return mask
 
     def status(self):
         now = time.monotonic()
@@ -1663,4 +1788,11 @@ class Controller:
                     acc_corrected=acc_corrected, gyro_corrected=gyro_corrected,
                     gravity=self.filtered['grav'] if self.filtered else None,
                     missing_joint_ids=[i for j,i in enumerate(MOTOR_IDS) if not fb.mask&(1<<j)])
+            if getattr(self, 'face_tracker', None) is not None:
+                face = dict(self.face_tracker.status())
+                if getattr(self, 'head_tracking', None) is not None:
+                    face['tracking'] = self.head_tracking.status()
+                result['face_tracking'] = face
+            else:
+                result['face_tracking'] = {'enabled': False}
             return result

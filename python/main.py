@@ -31,6 +31,9 @@ from app_paths import DATA, PRIVATE, ROOT
 from mouth_ipc import MouthReceiver
 from tof_status import ToFMonitor
 from forward_avoidance import ForwardAvoidance
+from face_tracker import FaceTracker
+from face_track_config import load_face_track_config_or_defaults
+from face_track_api import set_face_tracking
 
 # Bound GIL handoff latency between the 100 Hz receiver, policy and WebUI.
 sys.setswitchinterval(0.001)
@@ -69,6 +72,10 @@ ipc = JsonServer(motion_port, token, voice_dispatch)
 voice = VoiceSupervisor(token, motion_port=motion_port, voice_port=voice_port,
                         on_exit=lambda: access.heartbeat(None))
 os.environ['DUCK_MEDIA_URL'] = f'http://127.0.0.1:{media_port}'
+face_config = load_face_track_config_or_defaults(DATA / 'face-track.json')
+face_tracker = FaceTracker(face_config, config_path=DATA / 'face-track.json')
+controller.attach_face_tracker(face_tracker, face_config)
+access.face_tracker = face_tracker
 
 def play_battery_warning():
     try:
@@ -94,6 +101,12 @@ bridge_recovery = BridgeRecovery(controller, {
     'duck_servo_reply': controller.receive_servo_reply,
     'duck_cal_reply': controller.receive_cal_reply,
 })
+
+def face_track(body: dict):
+    try:
+        return set_face_tracking(access, body)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(400, str(exc))
 
 def mode(body: dict):
     try: return access.web_mode(body['mode'])
@@ -236,6 +249,7 @@ register_voice_region(ui, voice, voice_config)
 ui.expose_api('POST', '/api/mode', mode)
 ui.expose_api('POST', '/api/heading-hold', heading_hold)
 ui.expose_api('POST', '/api/command', command)
+ui.expose_api('POST', '/api/face-track', face_track)
 ui.expose_api('POST', '/api/cockpit/motion', cockpit_motion)
 ui.expose_api('POST', '/api/filter', filtering)
 ui.expose_api('POST', '/api/roller', roller)
@@ -275,6 +289,7 @@ finally:
     avoidance.close()
     tof.close()
     mouth_receiver.close()
+    face_tracker.close()
     access.close()
     voice.close()
     ipc.close()

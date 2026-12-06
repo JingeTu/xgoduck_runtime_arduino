@@ -111,6 +111,7 @@ let imuCalibrationActive=false, imuCalibrationBusy=false, imuCalibrationError=nu
 let imuState=null, controlModeAvailable=true;
 let actionPreparing=false;
 let headingBusy=false;
+let lastMissingServoKey=null;
 const motionRanges={
   walk:{forward:.2,backward:.2,strafe:.3,yaw:1,keyboard:[.2,.15,.5]},
   roller:{forward:.4,backward:.4,strafe:0,yaw:.45,keyboard:[.4,0,.45]}
@@ -427,7 +428,21 @@ if(!r.ok)throw new Error('Could not read robot status.');
 const s=await r.json();
 $('rx').textContent=s.feedback_hz.toFixed(1)+' Hz';
 $('rl').textContent=s.inference_hz.toFixed(1)+' Hz';
-$('servos').textContent=(s.servo_ids?.length||0)+'/15';
+const servoIds=Array.isArray(s.servo_ids)?s.servo_ids:[];
+const servoCount=servoIds.length;
+const missingJointIds=Array.isArray(s.missing_joint_ids)?s.missing_joint_ids:
+  (Array.isArray(s.motors)?s.motors:[]).filter(id=>!servoIds.includes(id));
+$('servos').textContent=servoCount+'/15';
+if(servoCount<15){
+  const missingKey=servoCount+'|'+missingJointIds.join(',');
+  if(missingKey!==lastMissingServoKey){
+    lastMissingServoKey=missingKey;
+    console.warn('[Duck] 在线舵机不足 15:',servoCount+'/15','missing_joint_ids:',missingJointIds,'servo_ids:',servoIds);
+  }
+}else if(lastMissingServoKey){
+  lastMissingServoKey='';
+  console.info('[Duck] 在线舵机已恢复 15/15');
+}
 setText('imu',()=>s.imu_ok?t('online','在线'):t('offline','离线'));
 const mode=s.left_kick?.active?'left_kick':s.right_kick?.active?'right_kick':s.sitstand?.active?s.sitstand.phase:s.mode;
 setText('mode',()=>{

@@ -172,6 +172,13 @@ class ForwardAvoidanceTest(unittest.TestCase):
         self.assertEqual(wrapped.infer('g', 'w', 'q', 'v', [-.1, 0, 0], [0]*4), [42]*14)
         self.assertEqual(policy.infer.call_args.args[4], [-.1, 0, 0])
 
+    def test_policy_proxy_forwards_freeze_head(self):
+        policy = Mock(action_scale=.8)
+        policy.infer.return_value = [42]*14
+        wrapped = GuardedWalkingPolicy(policy, self.guard)
+        wrapped.infer('g', 'w', 'q', 'v', [0, 0, 0], [0]*4, freeze_head=True)
+        self.assertIs(policy.infer.call_args.kwargs['freeze_head'], True)
+
     def test_headless_guard_renews_monitor_lease_and_shuts_down(self):
         read = threading.Event()
         self.monitor.status.side_effect = lambda: (read.set() or frame())
@@ -256,11 +263,11 @@ class ForwardControllerTest(unittest.TestCase):
         self.c.command(twist=[.2, 0, 0])
         policy = self.c.walk_policy._policy
         original = policy.infer
-        def infer(*args):
+        def infer(*args, **kwargs):
             # An input callback arrives while the existing model is computing.
             self.guard.update(frame(80, 2))
             self.c.command(twist=[.2, 0, 0])
-            return original(*args)
+            return original(*args, **kwargs)
         policy.infer = infer
         self.c.bridge.notify.reset_mock()
         self.feedback(); self.c.step()

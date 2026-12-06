@@ -67,6 +67,7 @@ class MotionAccess:
         self.voice_session = None
         self.voice_epoch = 0
         self.action = None
+        self.face_tracker = None
         self.gamepad = None
         self.pending = deque()
         self.recent_actions = deque(maxlen=8)
@@ -100,8 +101,52 @@ class MotionAccess:
             self.controller.twist = [0.] * 3
             self.controller.generation += 1
 
+    # Degraded stand: with a bounded number of offline servos the STM32 keeps
+    # reporting the last measured angles and the policy keeps inferring, so a
+    # stand can still be attempted. Keep a hard floor on the legs and on the
+    # total number of missing joints; more than this is a full bus/IMU loss.
+    MAX_DEGRADED_MISSING_SERVOS = 4
+    MIN_DEGRADED_LEG_SERVOS = 7
+    DEGRADED_STAND_DEG = 30.0
+
+    # Per-leg critical joints (hip_roll, hip_pitch, knee, ankle). Hip_yaw is
+    # tolerated. At most one critical joint may be offline per leg, and at
+    # least one leg must keep all of its critical joints.
+    _CRITICAL_BY_LEG = {10: (11, 12, 13, 14), 20: (21, 22, 23, 24)}
+
+    def _degraded_stand_ok(self, status):
+        """Bounded servo dropout: IMU, command link and enough legs still live."""
+        # Empty scope checks IMU freshness without requiring any servo.
+        if not feedback_ready(status, ()):
+            return False
+        if status.get('imu_ok') is not True:
+            return False
+        if not command_link_ready(status):
+            return False
+        present = status.get('motion_servo_ids')
+        if not isinstance(present, (list, tuple)):
+            present = status.get('servo_ids')
+        if not isinstance(present, (list, tuple)):
+            return False
+        present = set(present)
+        # The mouth is not a policy joint: a missing mouth must not consume
+        # the dropout budget or block a stand.
+        policy_ids = tuple(LEG_IDS) + tuple(HEAD_IDS)
+        missing = {i for i in policy_ids if i not in present}
+        if len(missing) > self.MAX_DEGRADED_MISSING_SERVOS:
+            return False
+        if sum(1 for i in LEG_IDS if i in present) < self.MIN_DEGRADED_LEG_SERVOS:
+            return False
+        critical = {leg: sum(1 for j in joints if j in missing)
+                    for leg, joints in self._CRITICAL_BY_LEG.items()}
+        if any(n > 1 for n in critical.values()):
+            return False
+        if all(n > 0 for n in critical.values()):
+            return False
+        return True
+
     def movement_state(self, status, *, ongoing=False, required_ids=LEG_IDS, local_action=False,
-                       allow_hold=False, allow_seated=False):
+                       allow_hold=False, allow_seated=False, degraded=False):
         """Confirm standing before entry; allow normal gait tilt during a lease."""
         now = self.clock()
         recovery = status.get('recovery') or {}
@@ -118,12 +163,14 @@ class MotionAccess:
                        and math.isfinite(angle) and angle >= 0)
         sitstand = status.get('sitstand') or {}
         seated_head = allow_seated and sitstand.get('phase') == 'sit'
-        tilt_limit = Recovery.FALL_DEG if ongoing or seated_head else Recovery.STAND_DEG
+        degraded_ok = degraded and self._degraded_stand_ok(status)
+        stand_limit = self.DEGRADED_STAND_DEG if degraded else Recovery.STAND_DEG
+        tilt_limit = Recovery.FALL_DEG if ongoing or seated_head else stand_limit
         if status.get('fault_hold'):
             reason = '运动反馈暂时中断，舵机保持上次目标位置。请等待反馈恢复后再移动。'
         elif status.get('arming'):
             reason = '正在等待 STM32 确认使能，请稍等后再移动。'
-        elif not feedback_ready(status, required_ids):
+        elif not feedback_ready(status, required_ids) and not degraded_ok:
             reason = feedback_problem(status, required_ids)
         elif not command_link_ready(status):
             reason = '运动命令未及时到达 STM32，请先检查控制通信。'
@@ -144,7 +191,7 @@ class MotionAccess:
             reason = '鸭子正在执行坐站或踢腿，请等待动作结束。'
         else:
             reason = ''
-        if reason or seated_head or angle >= Recovery.STAND_DEG:
+        if reason or seated_head or angle >= stand_limit:
             self.standing_since = None
         elif self.standing_since is None or now - self.standing_observed > .15:
             self.standing_since = now
@@ -192,11 +239,16 @@ class MotionAccess:
                         action=dict(self.action) if self.action else None,
                         queued_actions=[dict(job) for job, _ in self.pending],
                         recent_actions=[dict(job) for job in list(self.recent_actions)[-4:]],
-                        action_feedback_ready={kind: feedback_ready(status, ids) for kind, ids in scopes.items()},
+                        action_feedback_ready={
+                            kind: (feedback_ready(status, ids)
+                                   or (kind == 'stand' and self._degraded_stand_ok(status)))
+                            for kind, ids in scopes.items()},
                         head_feedback_ready={f'head{i+1}': feedback_ready(status, (sid,))
                                              for i, sid in enumerate(HEAD_IDS)},
                         tts_mouth=self.speech_mouth.status(),
-                        **self.movement_state(status, ongoing=self._locomotion_running()))
+                        **self.movement_state(
+                            status, ongoing=self._locomotion_running(),
+                            degraded=bool(self.action and self.action.get('kind') == 'stand')))
 
     def _required_ids(self, kind, payload):
         if kind == 'head':
@@ -268,6 +320,30 @@ class MotionAccess:
                 raise ValueError('Default pose test has ended.')
             self.calibration_pose_deadline = now + CALIBRATION_POSE_LEASE_S
             return {'ok': True}
+
+    def set_face_tracking(self, enabled):
+        if not isinstance(enabled, bool):
+            raise ValueError('enabled must be true or false')
+        tracker = self.face_tracker
+        if tracker is None:
+            raise ValueError('face tracking is unavailable')
+        if enabled:
+            with self.lock:
+                status = self.controller.status()
+                if self.controller.mode != 'policy':
+                    raise ValueError('stand in policy mode before enabling face tracking')
+                if any(self.controller.twist):
+                    raise ValueError('stop walking before enabling face tracking')
+                if not status.get('full_robot_ready'):
+                    raise ValueError('robot feedback is not ready')
+                if status.get('fault_hold') or status.get('bridge_recovery'):
+                    raise ValueError('robot is in a protected state')
+                if not feedback_ready(status, HEAD_IDS):
+                    raise ValueError('head servo feedback is not ready')
+            tracker.enable()
+        else:
+            tracker.disable()
+        return tracker.status()
 
     def web_action(self, name, *args):
         with self.lock:
@@ -589,7 +665,8 @@ class MotionAccess:
                 self._log_action(job)
                 return dict(status='queued', action_id=job['id'], duration_s=duration,
                             queue_position=1, reason=job['waiting_for'])
-            return dict(status='accepted', action_id=job['id'], duration_s=duration)
+            return dict(status='accepted', action_id=job['id'],
+                        duration_s=job.get('duration_s', duration))
 
     def _set_head_while_driving(self, job, payload):
         status = self.controller.status()
@@ -609,6 +686,13 @@ class MotionAccess:
 
     def _head_targets(self, payload):
         return [old if value is None else value for old, value in zip(self.controller.head, payload['head'])]
+
+    def _running_feedback_ok(self, status, required_ids):
+        """A running action may survive a bounded dropout only if it is a stand."""
+        if feedback_ready(status, required_ids):
+            return True
+        return bool(self.action and self.action.get('kind') == 'stand'
+                    and self._degraded_stand_ok(status))
 
     def _require_feedback(self, status, *, required_ids=LEG_IDS, resume_hold=False):
         if status.get('bridge_recovery'):
@@ -636,7 +720,23 @@ class MotionAccess:
         status = c.status()
         kind = job['kind']
         required_ids = self._required_ids(kind, payload)
-        self._require_feedback(status, required_ids=required_ids, resume_hold=kind == 'stand')
+        degraded_stand = (
+            kind == 'stand' and self._degraded_stand_ok(status)
+            and not feedback_ready(status, required_ids)
+        )
+        if kind == 'stand':
+            # Keep the dropout-trained getup policy active after the rise while
+            # a servo is still offline (controller.step) instead of handing over
+            # to the un-retrained walk policy.
+            self.controller.degraded_stand_hold = degraded_stand
+        if degraded_stand:
+            # Let the policy attempt the stand with a bounded dropout. The
+            # firmware still infers on the STM32's retained last angles and
+            # writes goals to every ID, so this is not a blind command.
+            self._require_feedback(status, required_ids=(), resume_hold=True)
+            job['duration_s'] = max(float(job.get('duration_s', STAND_TIMEOUT_S)), 8.0)
+        else:
+            self._require_feedback(status, required_ids=required_ids, resume_hold=kind == 'stand')
         avoidance = status.get('obstacle_avoidance') or {}
         if kind != 'stand':
             movement = self.movement_state(status, ongoing=ongoing, required_ids=required_ids,
@@ -960,10 +1060,13 @@ class MotionAccess:
             self._interrupt_obstructed_forward(status)
             running = self._action_running()
             required_ids = self.action.get('required_joint_ids', LEG_IDS) if running else ()
+            running_stand = bool(running and self.action.get('kind') == 'stand')
             if speech:
                 self._tick_speech_locked(status)
             cockpit = self.controller.input_source == 'cockpit'
-            movement = self.movement_state(status, ongoing=cockpit or self._locomotion_running())
+            movement = self.movement_state(
+                status, ongoing=cockpit or self._locomotion_running(),
+                degraded=running_stand)
             if self.cockpit_driver and (self.clock() >= self.cockpit_deadline
                                        or cockpit and not movement['movement_ready']):
                 self._release_cockpit()
@@ -983,7 +1086,7 @@ class MotionAccess:
                 self.cancel('Remote motion disabled.')
             elif self.controller.mode != 'policy' and not preparing_sit:
                 self.cancel(status.get('last_error') or 'controller left policy mode')
-            elif (status.get('fault_hold') or not feedback_ready(status, required_ids) or
+            elif (status.get('fault_hold') or not self._running_feedback_ok(status, required_ids) or
                   (not command_link_ready(status) and not
                    (status.get('arming') and self.action and self.action['state'] == 'running'
                     and self.action['kind'] == 'stand'))):

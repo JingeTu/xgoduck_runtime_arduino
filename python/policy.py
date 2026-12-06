@@ -96,13 +96,17 @@ class Policy:
             raise ValueError('observation contains NaN or Inf')
         return obs
 
-    def infer(self, grav, gyro_rad, angles_deg, vels_deg, cmd=None, head=None):
+    def infer(self, grav, gyro_rad, angles_deg, vels_deg, cmd=None, head=None,
+              freeze_head=False):
         if not self.loaded:
             return None
         self.build_obs(grav, gyro_rad, angles_deg, vels_deg, cmd, head)
         action = self.session.run(self._outputs, self._feed)[0].reshape(ACTION_DIM)
         if not np.isfinite(action).all():
             raise ValueError('model output contains NaN or Inf')
+        if freeze_head:
+            action = action.copy()
+            action[5:9] = 0.0
         self.prev_action[:] = action
         # Four head joints occupy [5:9]; ID 20 starts the right leg at index 9.
         for sl, alpha in ((slice(0, 5), self.action_alpha),

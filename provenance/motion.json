@@ -48,7 +48,7 @@
     "integration": "Stable control/calibration/servo web files and MCU protocol. Retain AI source ownership and independent ToF task. AppController blocks arming for nondefault legacy software zeros until all hardware centers are acknowledged. Chat/media/dual-mic/wake/mouth remain."
   },
   "sha256": {
-    "assets/app.js": "be90649c01fc2fe8720e9afa933c54d3cdaf51197f087f7b948fe2b1666e51b7",
+    "assets/app.js": "17be8d6971a0ded9ba2279d752626557d9fe016aee9268f41fbe8e7e3ca33534",
     "assets/calibrate.html": "1afa371b9711fe28fe7e4c698da557ae8f438c99d0ef5f5d6f968b2ed4b3e4dd",
     "assets/calibrate.js": "37e9ba5d5b1c8f214ac025310c899073ab76bfe21059ac0d08a3bce1c4a1e4b1",
     "assets/imu-calibration-pose.png": "eb0415f86555cab9fb6f70d017b55aff6ad9dc6ec8e81775bac0a20177ff1da5",
@@ -60,15 +60,15 @@
     "assets/servo.js": "8b6d4b34852efbfff9f9fbf48245e39b236b26ebb52463838772f4f987d8f422",
     "assets/style.css": "0a12d244d08622ebed3ee3a1dcd410bf7068c6c15f9d409e128e798ecac37f26",
     "python/bridge_recovery.py": "b4761fcb0cf9438727c035a8e95bfa1db684073f8566fb287c2f63871146008d",
-    "python/controller.py": "1d0120047977189ab8d86aaed7656b80876bf599bc5360d3d3bccb18234991e3",
+    "python/controller.py": "bab9a68057cb8fc5c726474972ff0b0d9d49b84c92509a14df8c2f45d48c21f9",
     "python/duck_thing.py": "0bb7e95da09c603b5e9a652e8d3c168932a8e07b75567e31c95b1be16dff67eb",
-    "python/forward_avoidance.py": "585e44926c1d023f048d0b4f8dbf3a883882cdfb3406409c5085207a51feff3c",
+    "python/forward_avoidance.py": "5165e41eda55ce8f3146a19b6846d6bb06dd5747c8ad2ff3e01a14ec9a5bc62f",
     "python/gamepad.py": "defce4fc29d7eb564136797c2ddfcade9169540391591df352406093548f256c",
     "python/heading.py": "322f28038ae4e70fa5b585cef5b9617c50dfc6fa93f68d8550ed0eac59a036cb",
-    "python/main.py": "afa896c0416fcbce4261699d4c7ce49eb8b150cfacdd7bfeb10b3856db7744cb",
-    "python/motion_access.py": "b221a4756374ad653e50b6a7e564bff4cbad3fe6b8d37df42fdf5d8b0a769f06",
+    "python/main.py": "59c6ac72bb538a218aa3db0a1a54ad595625a22d71ab336db1ea2e6abf728707",
+    "python/motion_access.py": "ee1c21692689c8fe83182859959c105cd90511f009fc88fd1489e02b83e184ac",
     "python/motion_calibration.py": "4dbb8b0cba6958e3594f024eac463c4c49cb571e1a3725301018f86a607f31d0",
-    "python/policy.py": "6c576113c2b545b8aba66e02516dbf785ffcc5174bbe42e9cb72c0a6bc9d6251",
+    "python/policy.py": "124a37664bc81a2f0731eff04c0453f60dc4c858f3c3dbd77aaae2640116b73e",
     "python/proc.py": "b4d038bb5c9844284fbc6ad500ad907e619e39488ec3714f6c2cddfba7fdf488",
     "python/recovery.py": "939e99e28e62c1bb287b17a930648bfd5ca94275d4e89904f16d76b1ff519ac9",
     "python/rl_core.py": "11aac0dfba063e9c7d4041e240d0de82ef0b67c2894ca23d3fb35d11416e6270",
@@ -79,11 +79,11 @@
     "python/wire.py": "c662d7aa561bbe908d26079646652dfd95eff92fcb51b7a9edc4ca81e4956d89",
     "python/xgoduck_ballkick_left.onnx": "3476e99a4d400dad9ff8a61167dc3bd9556b953cbbfcaffdda24e5d744c32873",
     "python/xgoduck_ballkick_right.onnx": "ddba8e793d5f2c8a47d25756fa4bc0f6d39cf46686ff3929a404ca46c7f7fb46",
-    "python/xgoduck_getup.onnx": "0aa9466310dddc17438e42a28d9fa20bd869b4ee0568c7b6d5bfef85e53cbb94",
+    "python/xgoduck_getup.onnx": "b802b174d5ae7b40c33f85d1bd7595a41efc48ee5c17cedd5bb6b528cd14eba9",
     "python/xgoduck_pick.onnx": "f34e990dda785e9a8c53890bdcd0f7f1d457592691fd3703f3776b48fb2d14b8",
     "python/xgoduck_roller.onnx": "6eed2d1514296294e2183125267801e59ee2d7fa62480780f9d3fd9999873884",
     "python/xgoduck_roulade.onnx": "4244090442d4025817d3c041174206ab4f91bc07294ef5fbc4e5643ffdb76e1a",
-    "python/xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "python/xgoduck_sitstand.onnx": "1ffd52764992be37849f748e8e81713ee4b548ccfff8c8fbbb2304f0ddb0dca5",
     "python/xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
     "sketch/duck_config.h": "d533b5033f286848dfd5ce99b551ef2d0f53c38b956331729c7e6c7027756f4f",
     "sketch/protocol.h": "890de77104f9cf43c0d074e6b34161eb428c2afc6e10b67fdeef6368aaa06be5",
@@ -107,16 +107,13 @@
   "stable_exact_files": [
     "assets/imu-calibration-pose.png",
     "python/heading.py",
-    "python/policy.py",
     "python/proc.py",
     "python/recovery.py",
     "python/xgoduck_ballkick_left.onnx",
     "python/xgoduck_ballkick_right.onnx",
-    "python/xgoduck_getup.onnx",
     "python/xgoduck_pick.onnx",
     "python/xgoduck_roller.onnx",
     "python/xgoduck_roulade.onnx",
-    "python/xgoduck_sitstand.onnx",
     "python/xgoduck_walk.onnx",
     "sketch/qmi8658.h",
     "sketch/sketch.yaml",
@@ -163,12 +160,12 @@
     "start_imu_calibration": "f4a2635237cbceb2b755b91d435180b2d6b771e8cf73cd2bcc313d148908283c"
   },
   "controller_adaptations": {
-    "__init__": "Retain AI control ownership, feedback pause and battery state, and track failed IMU loads.",
+    "__init__": "Hold optional face_tracker and head_tracking references without changing motion state.",
     "receive": "Track recent servo reply masks for the motion readiness check and clear them on MCU sequence reset.",
     "receive_servo_reply": "Match servo test replies to the requesting session as well as the operation and servo ID.",
     "_wait_servo_reply": "Allow STOP to interrupt a pending angle update and require STM32 to verify torque off.",
-    "command": "Reject inactive inputs and ignore targets during a feedback pause. Require neutral manual controls before resuming travel.",
-    "status": "Expose control ownership, feedback pause, Bridge recovery and low voltage. Allow up to 15 missed servo polls and 150 ms for motion readiness while retaining the latest reply mask for diagnostics and calibration.",
+    "command": "Reject head commands while face tracking owns the head; motion and mouth commands remain available.",
+    "status": "Expose face tracking worker and head tracking state.",
     "receive_diagnostics": "Keep the faster DQD2 voltage input for battery warnings beside the upstream per-servo DQV1 report.",
     "set_mode": "Apply the low-voltage interlock and allow explicit mode selection after a feedback pause once Bridge recovery is complete.",
     "start_kick": "Integrate servo-bus voltage telemetry and the low-voltage protection sequence.",
@@ -176,9 +173,12 @@
     "start_pick": "Integrate servo-bus voltage telemetry and the low-voltage protection sequence.",
     "start_roulade": "Integrate servo-bus voltage telemetry and the low-voltage protection sequence.",
     "cal_center": "Integrate servo-bus voltage telemetry and the low-voltage protection sequence.",
-    "step": "Keep battery warnings and hold last targets during a feedback pause. Cancel interrupted actions and preserve seated posture. Confirm a retained-target or disarm command after a Bridge recovery before resuming, and never arm automatically after MCU torque release.",
+    "step": "Suspend or apply direct head tracking after policy inference; zero the head command observation and freeze the policy head action only while active; keep legs and mouth unchanged.",
     "_sample_imu_calibration": "Clear the AI arming interlock after a successful calibration.",
-    "reset_imu_calibration": "Clear the AI arming interlock when a saved calibration is explicitly disabled."
+    "reset_imu_calibration": "Clear the AI arming interlock when a saved calibration is explicitly disabled.",
+    "attach_face_tracker": "Attach a tracker and create the pure HeadTracking state machine at the 50 Hz period.",
+    "_face_tracking_suspend_reason": "Gate tracking on mode, roller, degraded stand, recovery, actions, faults, battery, walking, worker liveness/error and head feedback; use getattr for Controller.__new__ fixtures.",
+    "_apply_face_tracking": "Replace only ID30-33 targets from the head tracker; handback is slew-limited; missing tracker/head state is tolerated."
   },
   "preserved_sha256": {
     "assets/app-version.css": "cad7571420502b29b7f05706b493633b2c96d2ee89ec678cec8d659cda6e9a84",
@@ -222,7 +222,7 @@
     "python/mouth_ipc.py": "4d3f19518f569f194ff5b2f0f488d7494e2b343e0151c601e27768ebe11da523",
     "python/no_audio.py": "f120b9eaefa361db3d1c0a78acfec45052fceaab13604c7cdf3d198536111231",
     "python/onboarding.py": "9549ab222a7b4a607f75da0915fc6022b8f47b29325541b34a21add457b93400",
-    "python/requirements.txt": "dae5a3e3391472e0bd35249c99942781cc67488625fcf3c908fddfcdf5745e91",
+    "python/requirements.txt": "e47fbb398dd5273cfa9f3be144e1a798d69039e0dbcfa698baa467f6d54ab48f",
     "python/usb_startup.py": "4d553730acda7a944c4f8af86ad044185d92415e769e5881b5becd9eb8031a52",
     "python/vendor/luwu_os/LICENSE": "ceb6e06c708f6ce983ea2be4adbb1b852ff29d807bd8980bc4bffc69b8a38186",
     "python/vendor/luwu_os/apps/ai/wakeword_manager.py": "800e178b31653180c50825ed65ced38b1599f662e5ce556921e2a4bdf8876a8d",
@@ -525,7 +525,8 @@
       "ballkick_right",
       "roller"
     ],
-    "integration": "Existing MCP stand/move/pick/roulade plus Sit, LeftKick, RightKick and SetWalkingMode. Cached forward-only walking/roller input limit uses the nearest current valid front ToF return. Missing, stale or invalid measurements leave forward input available. A stop cancels blocked MCP jobs and requires a new command. Held controls must release. The background monitor renews its read-only lease. MCP comment and wire-size test use the verified CN packet budget of 16000 bytes and 60 tools, including JSON escaping and envelope."
+    "integration": "Existing MCP stand/move/pick/roulade plus Sit, LeftKick, RightKick and SetWalkingMode. Cached forward-only walking/roller input limit uses the nearest current valid front ToF return. Missing, stale or invalid measurements leave forward input available. A stop cancels blocked MCP jobs and requires a new command. Held controls must release. The background monitor renews its read-only lease. MCP comment and wire-size test use the verified CN packet budget of 16000 bytes and 60 tools, including JSON escaping and envelope.",
+    "face_tracking_freeze_head": "GuardedWalkingPolicy.infer forwards freeze_head to the wrapped policy unchanged."
   },
   "tof_mcp_outcome_overlay": {
     "previous_sha256": {
@@ -721,5 +722,25 @@
         }
       ]
     }
+  },
+  "retrained_files": [
+    "python/xgoduck_getup.onnx",
+    "python/xgoduck_sitstand.onnx"
+  ],
+  "policy_adaptations": {
+    "infer": "Optional freeze_head zeroes action[5:9] before prev_action and the action filter for face tracking."
+  },
+  "motion_access_adaptations": {
+    "set_face_tracking": "Validate under the controller lock but start/stop the worker outside it so a slow teardown cannot stall the 50 Hz loop."
+  },
+  "main_adaptations": {
+    "face_tracking": "Create FaceTracker and HeadTracking, attach to controller, expose POST /api/face-track, use safe config fallback, close tracker on exit."
+  },
+  "face_tracking": {
+    "model": "python/models/face_detection_yunet_2023mar.onnx",
+    "model_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "worker": "python/face_track_worker.py polls the 9528 media service /api/camera/frame and runs YuNet 256x256.",
+    "control": "HeadTracking replaces ID30-33 targets in the 50 Hz loop; policy head action is frozen only while active; v1 stationary policy only.",
+    "api": "POST /api/face-track; status face_tracking."
   }
 }

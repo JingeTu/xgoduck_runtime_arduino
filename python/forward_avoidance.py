@@ -176,6 +176,7 @@ class GuardedWalkingPolicy:
     def __setattr__(self, name, value):
         setattr(self._policy, name, value)
 
-    def infer(self, grav, gyro_rad, angles_deg, vels_deg, cmd=None, head=None):
+    def infer(self, grav, gyro_rad, angles_deg, vels_deg, cmd=None, head=None,
+              freeze_head=False):
         return self._policy.infer(grav, gyro_rad, angles_deg, vels_deg,
-                                  self._guard.limit(cmd), head)
+                                  self._guard.limit(cmd), head, freeze_head=freeze_head)
